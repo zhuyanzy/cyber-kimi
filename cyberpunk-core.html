@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>赛博朋克机械核心 | Cyberpunk Mechanical Core</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            overflow: hidden;
+            background: #000;
+            font-family: 'Courier New', monospace;
+        }
+
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+            position: relative;
+        }
+
+        /* UI 覆盖层 */
+        .ui-overlay {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: #00ffff;
+            z-index: 10;
+            pointer-events: none;
+        }
+
+        .ui-overlay h1 {
+            font-size: 24px;
+            text-transform: uppercase;
+            letter-spacing: 4px;
+            text-shadow: 0 0 20px #00ffff, 0 0 40px #00ffff;
+            margin-bottom: 10px;
+        }
+
+        .ui-overlay .status {
+            font-size: 12px;
+            color: #ff00ff;
+            letter-spacing: 2px;
+        }
+
+        .ui-overlay .controls-hint {
+            position: absolute;
+            bottom: 30px;
+            left: 20px;
+            font-size: 11px;
+            color: #666;
+            letter-spacing: 1px;
+        }
+
+        /* 扫描线效果 */
+        .scanlines {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            background: linear-gradient(
+                to bottom,
+                rgba(255, 255, 255, 0),
+                rgba(255, 255, 255, 0) 50%,
+                rgba(0, 0, 0, 0.1) 50%,
+                rgba(0, 0, 0, 0.1)
+            );
+            background-size: 100% 4px;
+            z-index: 5;
+        }
+
+        /* 暗角效果 */
+        .vignette {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            background: radial-gradient(
+                ellipse at center,
+                transparent 0%,
+                transparent 50%,
+                rgba(0, 0, 0, 0.5) 100%
+            );
+            z-index: 6;
+        }
+    </style>
+</head>
+<body>
+    <div id="canvas-container">
+        <div class="ui-overlay">
+            <h1>机械核心 // CORE</h1>
+            <div class="status">SYSTEM: ONLINE</div>
+            <div class="status">ENERGY: 98.7%</div>
+        </div>
+        <div class="scanlines"></div>
+        <div class="vignette"></div>
+    </div>
+
+    <!-- Import Map for Three.js -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+        import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+        import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+
+        // ============================================
+        // 场景初始化
+        // ============================================
+        const container = document.getElementById('canvas-container');
+
+        // 创建场景 - 深色背景
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x050508);
+        scene.fog = new THREE.FogExp2(0x050508, 0.02);
+
+        // 创建相机 - 透视相机
+        const camera = new THREE.PerspectiveCamera(
+            60, // 视场角
+            window.innerWidth / window.innerHeight,
+            0.1,
+            1000
+        );
+        camera.position.set(0, 5, 12);
+
+        // 创建渲染器
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.2;
+        container.appendChild(renderer.domElement);
+
+        // 轨道控制器
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.minDistance = 5;
+        controls.maxDistance = 30;
+        controls.maxPolarAngle = Math.PI / 2 - 0.05; // 防止穿过地面
+
+        // ============================================
+        // 核心模型创建
+        // ============================================
+        const coreGroup = new THREE.Group();
+        scene.add(coreGroup);
+
+        // 中心核心 - IcosahedronGeometry
+        const coreGeometry = new THREE.IcosahedronGeometry(1.5, 1);
+        const coreMaterial = new THREE.MeshStandardMaterial({
+            color: 0x001133,
+            metalness: 0.9,
+            roughness: 0.1,
+            emissive: 0x002244,
+            emissiveIntensity: 0.3
+        });
+        const coreMesh = new THREE.Mesh(coreGeometry, coreMaterial);
+        coreMesh.castShadow = true;
+        coreMesh.receiveShadow = true;
+        coreGroup.add(coreMesh);
+
+        // 核心线框装饰层
+        const wireframeGeometry = new THREE.IcosahedronGeometry(1.6, 1);
+        const wireframeMaterial = new THREE.MeshBasicMaterial({
+            color: 0x00ffff,
+            wireframe: true,
+            transparent: true,
+            opacity: 0.3
+        });
+        const wireframeMesh = new THREE.Mesh(wireframeGeometry, wireframeMaterial);
+        coreGroup.add(wireframeMesh);
+
+        // 内部发光核心
+        const innerCoreGeometry = new THREE.IcosahedronGeometry(0.8, 0);
+        const innerCoreMaterial = new THREE.MeshBasicMaterial({
+            color: 0x00ffff,
+            transparent: true,
+            opacity: 0.8
+        });
+        const innerCoreMesh = new THREE.Mesh(innerCoreGeometry, innerCoreMaterial);
+        coreGroup.add(innerCoreMesh);
+
+        // ============================================
+        // 外部装甲圆环
+        // ============================================
+        const ringsGroup = new THREE.Group();
+        coreGroup.add(ringsGroup);
+
+        // 创建装甲圆环的函数
+        function createArmorRing(radius, tube, color, rotationSpeed, axis) {
+            const geometry = new THREE.TorusGeometry(radius, tube, 16, 100);
+            const material = new THREE.MeshStandardMaterial({
+                color: color,
+                metalness: 0.8,
+                roughness: 0.4, // 磨损感
+                emissive: color,
+                emissiveIntensity: 0.1
+            });
+            const ring = new THREE.Mesh(geometry, material);
+            ring.castShadow = true;
+            ring.receiveShadow = true;
+            
+            // 设置旋转轴
+            if (axis === 'x') ring.rotation.x = Math.PI / 2;
+            if (axis === 'y') ring.rotation.y = Math.PI / 2;
+            
+            return {
+                mesh: ring,
+                speed: rotationSpeed,
+                axis: axis
+            };
+        }
+
+        // 创建三个装甲圆环
+        const rings = [];
+
+        // 圆环 1 - 水平方向
+        const ring1 = createArmorRing(2.5, 0.15, 0x333344, 0.005, 'none');
+        rings.push(ring1);
+        ringsGroup.add(ring1.mesh);
+
+        // 圆环 2 - 垂直 X 轴
+        const ring2 = createArmorRing(3.0, 0.12, 0x444455, 0.008, 'x');
+        rings.push(ring2);
+        ringsGroup.add(ring2.mesh);
+
+        // 圆环 3 - 垂直 Y 轴
+        const ring3 = createArmorRing(3.5, 0.1, 0x555566, 0.006, 'y');
+        rings.push(ring3);
+        ringsGroup.add(ring3.mesh);
+
+        // 添加额外的装饰环
+        const decoRingGeometry = new THREE.TorusGeometry(4.0, 0.05, 8, 64);
+        const decoRingMaterial = new THREE.MeshBasicMaterial({
+            color: 0x00ffff,
+            transparent: true,
+            opacity: 0.4
+        });
+        const decoRing = new THREE.Mesh(decoRingGeometry, decoRingMaterial);
+        decoRing.rotation.x = Math.PI / 4;
+        decoRing.rotation.y = Math.PI / 4;
+        ringsGroup.add(decoRing);
+        rings.push({ mesh: decoRing, speed: 0.003, axis: 'custom' });
+
+        // ============================================
+        // 地面
+        // ============================================
+        const floorGeometry = new THREE.PlaneGeometry(100, 100);
+        const floorMaterial = new THREE.MeshStandardMaterial({
+            color: 0x0a0a0f,
+            roughness: 0.1,
+            metalness: 0.8,
+            envMapIntensity: 1
+        });
+        const floor = new THREE.Mesh(floorGeometry, floorMaterial);
+        floor.rotation.x = -Math.PI / 2;
+        floor.position.y = -4;
+        floor.receiveShadow = true;
+        scene.add(floor);
+
+        // 地面网格辅助线
+        const gridHelper = new THREE.GridHelper(100, 50, 0x00ffff, 0x111122);
+        gridHelper.position.y = -3.99;
+        gridHelper.material.transparent = true;
+        gridHelper.material.opacity = 0.3;
+        scene.add(gridHelper);
+
+        // ============================================
+        // 光影系统
+        // ============================================
+
+        // 环境光 - 基础照明
+        const ambientLight = new THREE.AmbientLight(0x111122, 0.5);
+        scene.add(ambientLight);
+
+        // 动态点光源 1 - 青色
+        const pointLight1 = new THREE.PointLight(0x00ffff, 100, 20);
+        pointLight1.position.set(5, 3, 5);
+        pointLight1.decay = 2;
+        pointLight1.castShadow = true;
+        pointLight1.shadow.mapSize.width = 1024;
+        pointLight1.shadow.mapSize.height = 1024;
+        scene.add(pointLight1);
+
+        // 动态点光源 2 - 洋红色
+        const pointLight2 = new THREE.PointLight(0xff00ff, 100, 20);
+        pointLight2.position.set(-5, 3, -5);
+        pointLight2.decay = 2;
+        pointLight2.castShadow = true;
+        pointLight2.shadow.mapSize.width = 1024;
+        pointLight2.shadow.mapSize.height = 1024;
+        scene.add(pointLight2);
+
+        // 动态点光源 3 - 紫色（辅助光）
+        const pointLight3 = new THREE.PointLight(0x8800ff, 80, 15);
+        pointLight3.position.set(0, -2, 5);
+        pointLight3.decay = 2;
+        scene.add(pointLight3);
+
+        // 聚光灯 - 从上方打下
+        const spotLight = new THREE.SpotLight(0xffffff, 200);
+        spotLight.position.set(0, 15, 0);
+        spotLight.angle = Math.PI / 6;
+        spotLight.penumbra = 0.3;
+        spotLight.decay = 2;
+        spotLight.distance = 50;
+        spotLight.castShadow = true;
+        spotLight.shadow.mapSize.width = 2048;
+        spotLight.shadow.mapSize.height = 2048;
+        spotLight.shadow.bias = -0.0001;
+        scene.add(spotLight);
+
+        // 聚光灯目标指向核心
+        spotLight.target = coreMesh;
+
+        // ============================================
+        // 后期处理 - 辉光效果
+        // ============================================
+        const composer = new EffectComposer(renderer);
+
+        // 渲染通道
+        const renderPass = new RenderPass(scene, camera);
+        composer.addPass(renderPass);
+
+        // 辉光效果
+        const bloomPass = new UnrealBloomPass(
+            new THREE.Vector2(window.innerWidth, window.innerHeight),
+            1.5,  // 强度
+            0.4,  // 半径
+            0.85  // 阈值
+        );
+        bloomPass.strength = 1.2;
+        bloomPass.radius = 0.5;
+        bloomPass.threshold = 0.2;
+        composer.addPass(bloomPass);
+
+        // ============================================
+        // 动画循环
+        // ============================================
+        const clock = new THREE.Clock();
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const time = Date.now() * 0.001;
+            const delta = clock.getDelta();
+
+            // 核心自转
+            coreMesh.rotation.y += 0.01;
+            coreMesh.rotation.x += 0.005;
+
+            // 线框反向旋转
+            wireframeMesh.rotation.y -= 0.008;
+            wireframeMesh.rotation.x -= 0.004;
+
+            // 内部核心快速旋转
+            innerCoreMesh.rotation.y += 0.02;
+            innerCoreMesh.rotation.z += 0.01;
+
+            // 圆环公转
+            rings.forEach((ring, index) => {
+                if (ring.axis === 'none') {
+                    ring.mesh.rotation.z += ring.speed;
+                } else if (ring.axis === 'x') {
+                    ring.mesh.rotation.x += ring.speed;
+                } else if (ring.axis === 'y') {
+                    ring.mesh.rotation.y += ring.speed;
+                } else if (ring.axis === 'custom') {
+                    ring.mesh.rotation.x += ring.speed;
+                    ring.mesh.rotation.y += ring.speed * 0.5;
+                }
+            });
+
+            // 核心上下浮动效果
+            const floatOffset = Math.sin(time * 1.5) * 0.3;
+            coreGroup.position.y = floatOffset;
+
+            // 点光源动态移动
+            pointLight1.position.x = Math.sin(time * 0.5) * 6;
+            pointLight1.position.z = Math.cos(time * 0.5) * 6;
+
+            pointLight2.position.x = Math.sin(time * 0.7 + Math.PI) * 6;
+            pointLight2.position.z = Math.cos(time * 0.7 + Math.PI) * 6;
+
+            pointLight3.position.x = Math.sin(time * 0.3) * 4;
+            pointLight3.position.z = Math.cos(time * 0.4) * 4;
+
+            // 内部核心脉冲效果
+            const pulse = 0.8 + Math.sin(time * 3) * 0.2;
+            innerCoreMaterial.opacity = pulse;
+            innerCoreMesh.scale.setScalar(0.9 + Math.sin(time * 2) * 0.1);
+
+            // 更新控制器
+            controls.update();
+
+            // 使用 composer 渲染（包含后期处理）
+            composer.render();
+        }
+
+        // ============================================
+        // 窗口大小调整处理
+        // ============================================
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            composer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // 启动动画
+        animate();
+    </script>
+</body>
+</html>
